@@ -1,0 +1,101 @@
+x-app-env: &app-env
+  NODE_ENV: ${NODE_ENV:-development}
+  API_HOST: ${API_HOST:-0.0.0.0}
+  API_PORT: ${API_PORT:-3000}
+  DATABASE_URL: ${DATABASE_URL:-postgres://compiler:compiler@postgres:5432/compiler}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+  QUEUE_NAME: ${QUEUE_NAME:-submissions}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+  MAX_SOURCE_BYTES: ${MAX_SOURCE_BYTES:-65536}
+  MAX_STDIN_BYTES: ${MAX_STDIN_BYTES:-65536}
+  DEFAULT_TIME_LIMIT_MS: ${DEFAULT_TIME_LIMIT_MS:-2000}
+  MAX_TIME_LIMIT_MS: ${MAX_TIME_LIMIT_MS:-10000}
+  DEFAULT_MEMORY_LIMIT_MB: ${DEFAULT_MEMORY_LIMIT_MB:-128}
+  MAX_MEMORY_LIMIT_MB: ${MAX_MEMORY_LIMIT_MB:-512}
+  SYNC_WAIT_TIMEOUT_MS: ${SYNC_WAIT_TIMEOUT_MS:-10000}
+  RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-60}
+  RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-1 minute}
+  SANDBOX_NETWORK: ${SANDBOX_NETWORK:-none}
+  SANDBOX_PIDS_LIMIT: ${SANDBOX_PIDS_LIMIT:-64}
+  SANDBOX_TMPFS_SIZE_MB: ${SANDBOX_TMPFS_SIZE_MB:-64}
+  SANDBOX_OUTPUT_LIMIT_BYTES: ${SANDBOX_OUTPUT_LIMIT_BYTES:-65536}
+  SANDBOX_WORKDIR: ${SANDBOX_WORKDIR:-/tmp/compiler-runs}
+  DOCKER_BIN: ${DOCKER_BIN:-docker}
+  PYTHON_IMAGE: ${PYTHON_IMAGE:-compiler-python:latest}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: compiler
+      POSTGRES_PASSWORD: compiler
+      POSTGRES_DB: compiler
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U compiler -d compiler"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  python-runner:
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+    image: compiler-python:latest
+    command: ["python3", "--version"]
+    profiles: ["build-only"]
+
+  migrate:
+    image: compiler-app:latest
+    build: .
+    command: ["node", "dist/scripts/migrate.js"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: compiler-app:latest
+    build: .
+    command: ["node", "dist/src/api/server.js"]
+    environment: *app-env
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    image: compiler-app:latest
+    build: .
+    command: ["node", "dist/src/worker/index.js"]
+    environment:
+      <<: *app-env
+      DOCKER_BIN: /usr/local/bin/docker-host
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/local/bin/docker-host:ro
+      - /tmp/compiler-runs:/tmp/compiler-runs
+
+volumes:
+  postgres-data:

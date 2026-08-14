@@ -1,0 +1,33 @@
+{
+  "name": "online-compiler-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev:api": "tsx watch src/api/server.ts",
+    "dev:worker": "tsx watch src/worker/index.ts",
+    "start:api": "node dist/src/api/server.js",
+    "start:worker": "node dist/src/worker/index.js",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "test": "vitest run tests/validation.test.ts",
+    "test:integration": "vitest run tests/integration.test.ts"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^10.3.0",
+    "bullmq": "^5.58.0",
+    "dotenv": "^17.2.1",
+    "fastify": "^5.4.0",
+    "ioredis": "^5.7.0",
+    "nanoid": "^5.1.5",
+    "pg": "^8.16.3",
+    "zod": "^4.0.17"
+  },
+  "devDependencies": {
+    "@types/node": "^24.2.0",
+    "@types/pg": "^8.15.5",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}
